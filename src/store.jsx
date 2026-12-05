@@ -7,7 +7,8 @@ export const iso=(d=new Date())=>`${ym(d)}-${String(d.getDate()).padStart(2,'0')
 export const monthLabel=m=>{const [y,n]=m.split('-');return `${MONTHS[n-1]} ${y}`}
 export const monthOptions=()=>Array.from({length:12},(_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);return ym(d)})
 // DEMO kirish ma’lumotlari. Haqiqiy foydalanishda serverga o‘tkazing.
-const USERS=[{login:'Turkiston',password:'Turkistonlc808',role:'admin',name:'Administrator'},{login:'ustoz',password:'ustoz123',role:'teacher',teacherId:'t1',name:'Aziz Karimov'}]
+export const ADMIN_LOGIN='Turkiston'
+const ADMIN={login:ADMIN_LOGIN,password:'Turkistonlc808',role:'admin',name:'Administrator'}
 const seed=()=>({center:'O‘quv markazi',
  subjects:[{id:'s1',name:'Matematika',price:300000},{id:'s2',name:'Ingliz tili',price:350000}],
  teachers:[{id:'t1',name:'Aziz Karimov',phone:'+998901234567',subjectId:'s1'},{id:'t2',name:'Dilnoza Yusupova',phone:'+998931112233',subjectId:'s2'}],
@@ -30,7 +31,10 @@ export function Provider({children}){
  const save=(k,row)=>{setDb(d=>({...d,[k]:d[k].some(x=>x.id===row.id)?d[k].map(x=>x.id===row.id?row:x):[...d[k],{...row,id:uid()}]}));notify(t.messages.saved)}
  const remove=(k,id)=>{setDb(d=>({...d,[k]:d[k].filter(x=>x.id!==id)}));notify(t.messages.deleted)}
  const update=(fn,msg)=>{setDb(fn);msg&&notify(msg)}
- const login=(l,p)=>{const u=USERS.find(x=>x.login===l&&x.password===p);if(!u)return false;const {password,...safe}=u;localStorage.setItem(UKEY,JSON.stringify(safe));setUser(safe);return true}
+ const login=(l,p)=>{const n=l.trim().toLowerCase();let u=null
+  if(n===ADMIN.login.toLowerCase()&&p===ADMIN.password){const {password,...a}=ADMIN;u=a}
+  else{const tc=db.teachers.find(x=>x.login&&x.login.toLowerCase()===n&&x.password===p);if(tc)u={role:'teacher',teacherId:tc.id,name:tc.name,login:tc.login}}
+  if(!u)return false;localStorage.setItem(UKEY,JSON.stringify(u));setUser(u);return true}
  const logout=()=>{localStorage.removeItem(UKEY);setUser(null)}
  const reset=()=>{setDb(seed());notify(t.messages.updated)}
  const isT=user?.role==='teacher'

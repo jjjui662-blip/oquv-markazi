@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {BarChart,Bar,XAxis,YAxis,Tooltip,Legend,PieChart,Pie,Cell,ResponsiveContainer,CartesianGrid} from 'recharts'
 import {t,formatMoney,formatDate,formatPhone,formatPercent,formatNumber,attendanceLabel,paymentStatusLabel,exportLabels} from './uz'
-import {useDB,debtRows,monthOptions,monthLabel,ym,iso} from './store'
+import {useDB,debtRows,monthOptions,monthLabel,ym,iso,ADMIN_LOGIN} from './store'
 import {Crud,Confirm,DateField,Select,toExcel,toPdf} from './ui'
 const nm=(l,id)=>l.find(x=>x.id===id)?.name||'—'
 const opt=l=>l.map(x=>({value:x.id,label:x.name}))
@@ -34,9 +34,10 @@ export function Students(){
  cols={[c(t.fields.fullName,r=>r.name),c(t.fields.phone,r=>formatPhone(r.phone)),c(t.fields.group,r=>nm(db.groups,r.groupId)),c(t.nav.discounts,r=>{const d=db.discounts.find(x=>x.id===r.discountId);return d?formatPercent(d.percent):'—'})]}/>}
 export function Teachers(){
  const {db,save,remove}=useDB()
- return <Crud title={t.nav.teachers} rows={db.teachers} addLabel={t.actions.addTeacher} onSave={r=>save('teachers',r)} onDelete={id=>remove('teachers',id)}
- fields={[{key:'name',label:t.fields.fullName,ph:t.placeholders.enterName},{key:'phone',label:t.fields.phone,type:'tel',ph:t.placeholders.enterPhone},{key:'subjectId',label:t.fields.subject,type:'select',options:opt(db.subjects)}]}
- cols={[c(t.fields.fullName,r=>r.name),c(t.fields.phone,r=>formatPhone(r.phone)),c(t.fields.subject,r=>nm(db.subjects,r.subjectId))]}/>}
+ const dup=(v,row)=>{const n=v.trim().toLowerCase();return n===ADMIN_LOGIN.toLowerCase()||db.teachers.some(x=>x.id!==row.id&&x.login&&x.login.toLowerCase()===n)?t.validation.duplicate:''}
+ return <Crud title={t.nav.teachers} rows={db.teachers} addLabel={t.actions.addTeacher} onSave={r=>save('teachers',{...r,login:r.login.trim()})} onDelete={id=>remove('teachers',id)}
+ fields={[{key:'name',label:t.fields.fullName,ph:t.placeholders.enterName},{key:'phone',label:t.fields.phone,type:'tel',ph:t.placeholders.enterPhone},{key:'subjectId',label:t.fields.subject,type:'select',options:opt(db.subjects)},{key:'login',label:t.auth.username,validate:dup},{key:'password',label:t.auth.password,validate:v=>v.length<6?t.validation.minLength(6):''}]}
+ cols={[c(t.fields.fullName,r=>r.name),c(t.fields.phone,r=>formatPhone(r.phone)),c(t.fields.subject,r=>nm(db.subjects,r.subjectId)),c(t.auth.username,r=>r.login||'—')]}/>}
 export function Subjects(){
  const {db,save,remove}=useDB()
  return <Crud title={t.nav.subjects} rows={db.subjects} addLabel={t.actions.addSubject} onSave={r=>save('subjects',r)} onDelete={id=>remove('subjects',id)}

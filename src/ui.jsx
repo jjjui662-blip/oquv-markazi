@@ -21,6 +21,7 @@ export function Crud({title,rows,fields,cols,onSave,onDelete,addLabel,canEdit=tr
   if(f.req!==false&&(v===undefined||v===''))e[f.key]=t.validation.required
   else if(f.type==='number'&&v!==''&&v!==undefined)e[f.key]=isNaN(Number(v))?t.validation.invalidNumber:Number(v)<0?t.validation.positiveNumber:''
   else if(f.type==='tel'&&!/^\+?\d{9,12}$/.test(String(v||'').replace(/\s/g,'')))e[f.key]=t.validation.invalidPhone
+  else if(f.validate){const m=f.validate(v,form);if(m)e[f.key]=m}
   if(!e[f.key])delete e[f.key]})
   setErr(e);if(Object.keys(e).length)return
   const out={...form};fields.forEach(f=>{if(f.type==='number')out[f.key]=Number(out[f.key])});onSave(out);setForm(null)}
