@@ -14,7 +14,7 @@ export function DateField({value,onChange}){
  <select value={y} onChange={e=>set(+e.target.value,m,d)}>{[yy-1,yy,yy+1].map(v=><option key={v}>{v}</option>)}</select></span>}
 export function toExcel(name,head,rows){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...rows]),name.slice(0,31));XLSX.writeFile(wb,name+'.xlsx')}
 export function toPdf(title,head,rows){const d=new jsPDF();d.setFontSize(14);d.text(title,14,16);d.setFontSize(9);d.text(`${t.reports.generatedAt}: ${formatDateTime(new Date())}`,14,23);autoTable(d,{head:[head],body:rows,startY:28,styles:{fontSize:9}});d.save(title+'.pdf')}
-export function Crud({title,rows,fields,cols,onSave,onDelete,addLabel,canEdit=true,init={}}){
+export function Crud({title,rows,fields,cols,onSave,onDelete,addLabel,canEdit=true,init={},prep=r=>r}){
  const [form,setForm]=useState(null),[err,setErr]=useState({}),[del,setDel]=useState(null),[q,setQ]=useState('')
  const shown=rows.filter(r=>JSON.stringify(Object.values(r)).toLowerCase().includes(q.toLowerCase()))
  const submit=()=>{const e={};fields.forEach(f=>{const v=form[f.key];
@@ -27,9 +27,9 @@ export function Crud({title,rows,fields,cols,onSave,onDelete,addLabel,canEdit=tr
   const out={...form};fields.forEach(f=>{if(f.type==='number')out[f.key]=Number(out[f.key])});onSave(out);setForm(null)}
  return <div><div className="row bar"><h2>{title}</h2><div className="row"><input style={{width:200}} placeholder={t.placeholders.search} value={q} onChange={e=>setQ(e.target.value)}/>{canEdit&&<button className="btn blue" onClick={()=>{setForm({...init});setErr({})}}>{addLabel}</button>}</div></div>
  <div className="wrap"><table><thead><tr><th>{t.fields.number}</th>{cols.map(c=><th key={c.label}>{c.label}</th>)}{canEdit&&<th>{t.fields.actions}</th>}</tr></thead>
- <tbody>{shown.length?shown.map((r,i)=><tr key={r.id}><td>{i+1}</td>{cols.map(c=><td key={c.label}>{c.render(r)}</td>)}{canEdit&&<td className="row"><button className="btn" onClick={()=>{setForm(r);setErr({})}}>{t.actions.edit}</button><button className="btn red" onClick={()=>setDel(r.id)}>{t.actions.delete}</button></td>}</tr>):<tr><td colSpan={cols.length+2}>{t.app.noData}</td></tr>}</tbody></table></div>
+ <tbody>{shown.length?shown.map((r,i)=><tr key={r.id}><td>{i+1}</td>{cols.map(c=><td key={c.label}>{c.render(r)}</td>)}{canEdit&&<td className="row"><button className="btn" onClick={()=>{setForm(prep(r));setErr({})}}>{t.actions.edit}</button><button className="btn red" onClick={()=>setDel(r.id)}>{t.actions.delete}</button></td>}</tr>):<tr><td colSpan={cols.length+2}>{t.app.noData}</td></tr>}</tbody></table></div>
  {form&&<Modal title={title} onClose={()=>setForm(null)}>{fields.map(f=><label key={f.key}>{f.label}
-  {f.type==='select'?<Select value={form[f.key]} onChange={v=>setForm({...form,[f.key]:v})} options={f.options}/>:<input value={form[f.key]??''} placeholder={f.ph} inputMode={f.type==='number'?'numeric':undefined} onChange={e=>setForm({...form,[f.key]:e.target.value})}/>}
+  {f.type==='select'?<Select value={form[f.key]} onChange={v=>setForm({...form,[f.key]:v,...Object.fromEntries((f.reset||[]).map(k=>[k,'']))})} options={typeof f.options==='function'?f.options(form):f.options}/>:<input value={form[f.key]??''} placeholder={f.ph} inputMode={f.type==='number'?'numeric':undefined} onChange={e=>setForm({...form,[f.key]:e.target.value})}/>}
   {err[f.key]&&<span className="err">{err[f.key]}</span>}</label>)}
   <div className="row"><button className="btn" onClick={()=>setForm(null)}>{t.actions.cancel}</button><button className="btn blue" onClick={submit}>{t.actions.save}</button></div></Modal>}
  {del&&<Confirm onNo={()=>setDel(null)} onYes={()=>{onDelete(del);setDel(null)}}/>}</div>}
