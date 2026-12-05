@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import {BarChart,Bar,XAxis,YAxis,Tooltip,Legend,PieChart,Pie,Cell,ResponsiveContainer,CartesianGrid} from 'recharts'
 import {t,formatMoney,formatDate,formatPhone,formatPercent,formatNumber,attendanceLabel,paymentStatusLabel,exportLabels} from './uz'
-import {useDB,debtRows,monthOptions,monthLabel,ym,iso,ADMIN_LOGIN} from './store'
+import {useDB,debtRows,monthOptions,monthLabel,ym,iso,ADMIN_LOGIN,totalDebts,shiftMonth} from './store'
 import {Crud,Confirm,DateField,Select,toExcel,toPdf} from './ui'
 const nm=(l,id)=>l.find(x=>x.id===id)?.name||'—'
 const opt=l=>l.map(x=>({value:x.id,label:x.name}))
@@ -29,8 +29,8 @@ export function Dashboard(){
 
 export function Students(){
  const {db,user,students,save,remove}=useDB()
- return <Crud title={t.nav.students} rows={students} canEdit={user.role==='admin'} addLabel={t.actions.addStudent} onSave={r=>save('students',r)} onDelete={id=>remove('students',id)}
- fields={[{key:'name',label:t.fields.fullName,ph:t.placeholders.enterName},{key:'phone',label:t.fields.phone,type:'tel',ph:t.placeholders.enterPhone},{key:'groupId',label:t.fields.group,type:'select',options:opt(db.groups)},{key:'discountId',label:t.nav.discounts,type:'select',req:false,options:opt(db.discounts)}]}
+ return <Crud title={t.nav.students} rows={students} canEdit={user.role==='admin'} addLabel={t.actions.addStudent} init={{joined:ym()}} prep={r=>({...r,joined:r.joined||ym()})} onSave={r=>save('students',r)} onDelete={id=>remove('students',id)}
+ fields={[{key:'name',label:t.fields.fullName,ph:t.placeholders.enterName},{key:'phone',label:t.fields.phone,type:'tel',ph:t.placeholders.enterPhone},{key:'groupId',label:t.fields.group,type:'select',options:opt(db.groups)},{key:'joined',label:'Qo‘shilgan oy',type:'select',options:Array.from({length:8},(_,i)=>shiftMonth(i-6)).map(m=>({value:m,label:monthLabel(m)}))},{key:'discountId',label:t.nav.discounts,type:'select',req:false,options:opt(db.discounts)}]}
  cols={[c(t.fields.fullName,r=>r.name),c(t.fields.phone,r=>formatPhone(r.phone)),c(t.fields.group,r=>nm(db.groups,r.groupId)),c(t.nav.discounts,r=>{const d=db.discounts.find(x=>x.id===r.discountId);return d?formatPercent(d.percent):'—'})]}/>}
 export function Teachers(){
  const {db,save,remove}=useDB()
@@ -56,18 +56,32 @@ export function Discounts(){
 export function Payments(){
  const {db,save,remove}=useDB()
  const rows=[...db.payments].sort((a,b)=>b.date.localeCompare(a.date))
- return <Crud title={t.nav.payments} rows={rows} init={{month:ym()}} addLabel={t.actions.addPayment} onSave={r=>save('payments',{...r,date:r.date||iso()})} onDelete={id=>remove('payments',id)}
- fields={[{key:'studentId',label:t.nav.students,type:'select',options:opt(db.students)},{key:'month',label:t.fields.month,type:'select',options:mOpts()},{key:'amount',label:t.fields.amount,type:'number',ph:t.placeholders.enterAmount}]}
- cols={[c(t.nav.students,r=>nm(db.students,r.studentId)),c(t.fields.month,r=>monthLabel(r.month)),c(t.fields.amount,r=>formatMoney(r.amount)),c(t.fields.date,r=>formatDate(r.date))]}/>}
+ const gOf=r=>r.groupId||db.students.find(s=>s.id===r.studentId)?.groupId
+ const sOpts=f=>opt(db.students.filter(s=>s.groupId===f.groupId))
+ // Oxirgi 12 oy, joriy oy va keyingi 2 oy (qarzli oylar belgilanadi)
+ const mOptsFor=f=>{const s=db.students.find(x=>x.id===f.studentId);if(!s)return []
+  const d=totalDebts(db,s).list,ms=[...new Set([...monthOptions(),shiftMonth(1),shiftMonth(2),...d.map(x=>x.m),f.month].filter(Boolean))].sort().reverse()
+  return ms.map(m=>{const x=d.find(y=>y.m===m);return {value:m,label:monthLabel(m)+(x?` — qarz: ${formatMoney(x.debt)}`:'')}})}
+ return <Crud title={t.nav.payments} rows={rows} prep={r=>({...r,groupId:gOf(r)})} addLabel={t.actions.addPayment} onSave={r=>save('payments',{...r,date:r.date||iso()})} onDelete={id=>remove('payments',id)}
+ fields={[{key:'groupId',label:t.fields.group,type:'select',options:opt(db.groups),reset:['studentId','month']},{key:'studentId',label:t.fields.fullName,type:'select',options:sOpts,reset:['month']},{key:'month',label:t.fields.month,type:'select',options:mOptsFor},{key:'amount',label:t.fields.amount,type:'number',ph:t.placeholders.enterAmount}]}
+ cols={[c(t.fields.fullName,r=>nm(db.students,r.studentId)),c(t.fields.group,r=>nm(db.groups,gOf(r))),c(t.fields.month,r=>monthLabel(r.month)),c(t.fields.amount,r=>formatMoney(r.amount)),c(t.fields.date,r=>formatDate(r.date))]}/>}
 
 export function Attendance(){
  const {db,groups,students,update}=useDB()
- const [gid,setG]=useState(groups[0]?.id||''),[date,setD]=useState(iso())
+ const [gid,setG]=useState(groups[0]?.id||''),[date,setD]=useState(iso()),[tab,setTab]=useState('mark'),[sid,setS]=useState('')
  const key=`${gid}|${date}`,list=students.filter(s=>s.groupId===gid),cur=db.attendance[key]||{}
- const mark=(sid,st)=>update(d=>({...d,attendance:{...d.attendance,[key]:{...(d.attendance[key]||{}),[sid]:st}}}),t.messages.attendanceSaved)
- return <div><h2>{t.nav.attendance}</h2><div className="row bar"><div style={{minWidth:200}}><Select noEmpty value={gid} onChange={setG} options={opt(groups)}/></div><DateField value={date} onChange={setD}/></div>
- <div className="wrap"><table><thead><tr><th>{t.fields.number}</th><th>{t.fields.fullName}</th><th>{t.attendance.markAttendance}</th></tr></thead>
- <tbody>{list.length?list.map((s,i)=><tr key={s.id}><td>{i+1}</td><td>{s.name}</td><td className="row">{['present','absent','excused'].map(k=><button key={k} className={'btn'+(cur[s.id]===k?' on':'')} onClick={()=>mark(s.id,k)}>{attendanceLabel[k]}</button>)}</td></tr>):<tr><td colSpan={3}>{t.app.noData}</td></tr>}</tbody></table></div></div>}
+ const mark=(id,st)=>update(d=>({...d,attendance:{...d.attendance,[key]:{...(d.attendance[key]||{}),[id]:st}}}),t.messages.attendanceSaved)
+ const hist=sid?Object.entries(db.attendance).filter(([k,v])=>k.startsWith(gid+'|')&&v[sid]).map(([k,v])=>({date:k.split('|')[1],st:v[sid]})).sort((a,b)=>b.date.localeCompare(a.date)):[]
+ const cls={present:'paid',absent:'unpaid',excused:'partial'}
+ return <div><h2>{t.nav.attendance}</h2>
+ <div className="row" style={{margin:'12px 0'}}>{[['mark',t.attendance.markAttendance],['hist','O‘quvchi davomati']].map(([k,l])=><button key={k} className={'btn'+(tab===k?' on':'')} onClick={()=>setTab(k)}>{l}</button>)}</div>
+ <div className="row bar"><div style={{minWidth:200}}><Select noEmpty value={gid} onChange={v=>{setG(v);setS('')}} options={opt(groups)}/></div>
+ {tab==='mark'?<DateField value={date} onChange={setD}/>:<div style={{minWidth:220}}><Select value={sid} onChange={setS} options={opt(list)} ph="O‘quvchini tanlang"/></div>}</div>
+ {tab==='mark'?<div className="wrap"><table><thead><tr><th>{t.fields.number}</th><th>{t.fields.fullName}</th><th>{t.attendance.markAttendance}</th></tr></thead>
+ <tbody>{list.length?list.map((s,i)=><tr key={s.id}><td>{i+1}</td><td>{s.name}</td><td className="row">{['present','absent','excused'].map(k=><button key={k} className={'btn'+(cur[s.id]===k?' on':'')} onClick={()=>mark(s.id,k)}>{attendanceLabel[k]}</button>)}</td></tr>):<tr><td colSpan={3}>{t.app.noData}</td></tr>}</tbody></table></div>
+ :<div><div className="cards">{['present','absent','excused'].map(k=><div className="card" key={k}>{attendanceLabel[k]}<b>{hist.filter(h=>h.st===k).length}</b></div>)}</div>
+ <div className="wrap"><table><thead><tr><th>{t.fields.number}</th><th>{t.fields.date}</th><th>{t.fields.status}</th></tr></thead>
+ <tbody>{hist.length?hist.map((h,i)=><tr key={h.date}><td>{i+1}</td><td>{formatDate(h.date)}</td><td><span className={'b '+cls[h.st]}>{attendanceLabel[h.st]}</span></td></tr>):<tr><td colSpan={3}>{sid?t.app.noData:'O‘quvchini tanlang'}</td></tr>}</tbody></table></div></div>}</div>}
 
 function Finance({onlyDebt}){
  const {db}=useDB(),[m,setM]=useState(ym())
@@ -81,7 +95,20 @@ function Finance({onlyDebt}){
  <button className="btn" onClick={()=>toExcel(sheet,head,full)}>{t.actions.exportExcel}</button><button className="btn" onClick={()=>toPdf(title,head,full)}>{t.actions.exportPdf}</button></div></div>
  <div className="cards">{[[t.reports.totalPaid,sum('paid')],[t.reports.totalDebt,sum('debt')],[t.reports.totalDiscount,sum('disc')]].map(([k,v])=><div className="card" key={k}>{k}<b>{formatMoney(v)}</b></div>)}</div>
  <div className="wrap"><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{body.length?body.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{j===7?<span className={'b '+rows[i].status}>{v}</span>:v}</td>)}</tr>):<tr><td colSpan={8}>{t.app.noData}</td></tr>}</tbody></table></div></div>}
-export const Debts=()=><Finance onlyDebt/>
+export function Debts(){
+ const {db}=useDB(),[gid,setG]=useState('')
+ const rows=db.students.filter(s=>!gid||s.groupId===gid).map(s=>({s,...totalDebts(db,s)})).filter(r=>r.total>0)
+ const head=[t.fields.number,t.fields.fullName,t.fields.group,t.reports.totalDebt,'Qarz oylari']
+ const txt=r=>r.list.map(x=>`${monthLabel(x.m)}: ${formatMoney(x.debt)}`).join('; ')
+ const sum=rows.reduce((a,r)=>a+r.total,0)
+ const full=[...rows.map((r,i)=>[i+1,r.s.name,nm(db.groups,r.s.groupId),formatMoney(r.total),txt(r)]),['',t.app.total,'',formatMoney(sum),'']]
+ const title=`${t.reports.debts}${gid?' — '+nm(db.groups,gid):''}`
+ return <div><div className="row bar"><h2>{t.nav.debts}</h2><div className="row"><div style={{minWidth:200}}><Select value={gid} onChange={setG} options={opt(db.groups)} ph="Barcha guruhlar"/></div>
+ <button className="btn" onClick={()=>toExcel(exportLabels.sheetNames.debts,head,full)}>{t.actions.exportExcel}</button><button className="btn" onClick={()=>toPdf(title,head,full)}>{t.actions.exportPdf}</button></div></div>
+ <div className="cards"><div className="card">{t.reports.totalDebt}<b>{formatMoney(sum)}</b></div><div className="card">Qarzdor o‘quvchilar<b>{rows.length}</b></div></div>
+ <div className="wrap"><table><thead><tr>{head.map(h=><th key={h}>{h}</th>)}</tr></thead>
+ <tbody>{rows.length?rows.map((r,i)=><tr key={r.s.id}><td>{i+1}</td><td>{r.s.name}</td><td>{nm(db.groups,r.s.groupId)}</td><td><b>{formatMoney(r.total)}</b></td><td>{r.list.map(x=><div key={x.m}>{monthLabel(x.m)}: {formatMoney(x.debt)}</div>)}</td></tr>):<tr><td colSpan={5}>{t.app.noData}</td></tr>}</tbody></table></div></div>}
+
 export const Reports=()=><Finance/>
 
 export function Settings(){
