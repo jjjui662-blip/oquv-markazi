@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useState} from 'react'
+import {createContext,useContext,useEffect,useRef,useState} from 'react'
 import {t,MONTHS,formatMoney} from './uz'
 const KEY='markaz-db-v1',UKEY='markaz-user-v1'
 export const uid=()=>Math.random().toString(36).slice(2,9)
@@ -33,9 +33,29 @@ export const useDB=()=>useContext(Ctx)
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch{return f}}
 const LBL={students:'O‘quvchi',teachers:'Ustoz',subjects:'Fan',groups:'Guruh',discounts:'Chegirma',payments:'To‘lov',expenses:'Xarajat'}
 const desc=(d,k,r)=>k==='payments'?`${d.students.find(s=>s.id===r.studentId)?.name||'—'}, ${monthLabel(r.month)}, ${formatMoney(r.amount)}`:k==='expenses'?`${r.category}, ${monthLabel(r.month)}, ${formatMoney(r.amount)}`:(r.name||'—')
+const API='/.netlify/functions/db'
+const hadLocal=localStorage.getItem(KEY)!==null
 export function Provider({children}){
- const [db,setDb]=useState(()=>({expenses:[],audit:[],...read(KEY,seed())})),[user,setUser]=useState(()=>read(UKEY,null)),[toast,setToast]=useState('')
- useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}},[db])
+ const [db,setDb]=useState(()=>({expenses:[],audit:[],...read(KEY,seed())})),[user,setUser]=useState(()=>read(UKEY,null)),[toast,setToast]=useState(''),[ready,setReady]=useState(false)
+ const lastJson=useRef(''),dbRef=useRef(db)
+ dbRef.current=db
+ // Netlify omboridan o‘qish: har 10 soniyada va birinchi ochilganda
+ useEffect(()=>{let stop=false
+  const pull=async first=>{try{
+   const r=await fetch(API,{cache:'no-store'});if(!r.ok)throw 0
+   const {json}=await r.json();if(stop)return
+   if(json){if(json!==lastJson.current&&JSON.stringify(dbRef.current)===lastJson.current||first&&json!==lastJson.current){lastJson.current=json;setDb({expenses:[],audit:[],...JSON.parse(json)})}}
+   else if(first&&hadLocal){const j=JSON.stringify(dbRef.current);const w=await fetch(API,{method:'PUT',body:j});if(w.ok)lastJson.current=j}
+   if(first)setReady(true)}catch{if(first)setReady(true)}}
+  pull(true);const id=setInterval(()=>pull(false),10000)
+  return()=>{stop=true;clearInterval(id)}},[])
+ // Mahalliy o‘zgarishni omborga yozish
+ useEffect(()=>{
+  const j=JSON.stringify(db)
+  try{localStorage.setItem(KEY,j)}catch{}
+  if(!ready||j===lastJson.current)return
+  const id=setTimeout(()=>{fetch(API,{method:'PUT',body:j}).then(r=>{if(r.ok)lastJson.current=j}).catch(()=>{})},400)
+  return()=>clearTimeout(id)},[db,ready])
  const notify=m=>{setToast(m);setTimeout(()=>setToast(''),2200)}
  const log=(d,action,k,text)=>[{id:uid(),time:new Date().toISOString(),user:user?.name||'—',action,entity:LBL[k]||k,text},...(d.audit||[])].slice(0,1000)
  const save=(k,row)=>{setDb(d=>{const old=d[k].find(x=>x.id===row.id);const saved=old?row:{...row,id:uid()}
@@ -44,7 +64,7 @@ export function Provider({children}){
  const update=(fn,msg)=>{setDb(fn);msg&&notify(msg)}
  const login=(l,p)=>{const n=l.trim().toLowerCase();let u=null
   if(n===ADMIN.login.toLowerCase()&&p===(db.adminPassword||ADMIN.password)){const {password,...a}=ADMIN;u=a}
-  else{const tc=db.teachers.find(x=>x.login&&x.login.toLowerCase()===n&&x.password===p);if(tc)u={role:'teacher',teacherId:tc.id,name:tc.name,login:tc.login}}
+  else{const tc=db.teachers.find(x=>x.login&&x.login.trim().toLowerCase()===n&&x.password===p);if(tc)u={role:'teacher',teacherId:tc.id,name:tc.name,login:tc.login}}
   if(!u)return false;localStorage.setItem(UKEY,JSON.stringify(u));setUser(u);return true}
  const logout=()=>{localStorage.removeItem(UKEY);setUser(null)}
  const changePassword=(oldP,newP)=>{
