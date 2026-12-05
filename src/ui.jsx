@@ -3,8 +3,8 @@ import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import {t,MONTHS,formatDateTime} from './uz'
-export const Modal=({title,children,onClose})=><div className="ov" onClick={onClose}><div className="md" onClick={e=>e.stopPropagation()}><h3>{title}</h3>{children}</div></div>
-export const Confirm=({onYes,onNo})=><Modal title={t.messages.confirmDelete} onClose={onNo}><p>{t.messages.confirmDeleteHint}</p><div className="row"><button className="btn" onClick={onNo}>{t.actions.cancel}</button><button className="btn red" onClick={onYes}>{t.actions.delete}</button></div></Modal>
+export const Modal=({title,children,onClose})=><div className="ov" onClick={onClose}><div className="md" onClick={e=>e.stopPropagation()}><div className="md-h"><h3>{title}</h3><button type="button" className="x" aria-label="×" onClick={onClose}>×</button></div>{children}</div></div>
+export const Confirm=({onYes,onNo})=><Modal title={t.messages.confirmDelete} onClose={onNo}><p>{t.messages.confirmDeleteHint}</p><div className="row end"><button className="btn" onClick={onNo}>{t.actions.cancel}</button><button className="btn red" onClick={onYes}>{t.actions.delete}</button></div></Modal>
 export const Select=({value,onChange,options,ph=t.placeholders.select,noEmpty})=><select value={value??''} onChange={e=>onChange(e.target.value)}>{!noEmpty&&<option value="">{ph}</option>}{options.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select>
 export function DateField({value,onChange}){
  const [y,m,d]=value.split('-').map(Number),yy=new Date().getFullYear()
@@ -28,14 +28,14 @@ export function Crud({title,rows,fields,cols,onSave,onDelete,addLabel,canEdit=tr
   if(!e[f.key])delete e[f.key]})
   setErr(e);if(Object.keys(e).length)return
   const out={...form};fields.forEach(f=>{if(f.type==='number')out[f.key]=Number(out[f.key]||0)});onSave(out);setForm(null)}
- return <div><div className="row bar"><h2>{title}</h2><div className="row"><input style={{width:200}} placeholder={t.placeholders.search} value={q} onChange={e=>{setQ(e.target.value);setPg(0)}}/>{canEdit&&<button className="btn blue" onClick={()=>{setForm({...init});setErr({})}}>{addLabel}</button>}</div></div>
- <div className="wrap"><table><thead><tr><th>{t.fields.number}</th>{cols.map((c,i)=><th key={c.label} style={{cursor:'pointer'}} onClick={()=>setSort(sort&&sort.i===i?{i,d:-sort.d}:{i,d:1})}>{c.label}{sort&&sort.i===i?(sort.d>0?' ▲':' ▼'):''}</th>)}{canEdit&&<th>{t.fields.actions}</th>}</tr></thead>
- <tbody>{view.length?view.map((r,i)=><tr key={r.id}><td>{p*size+i+1}</td>{cols.map(c=><td key={c.label}>{c.render(r)}</td>)}{canEdit&&<td className="row"><button className="btn" onClick={()=>{setForm(prep(r));setErr({})}}>{t.actions.edit}</button><button className="btn red" onClick={()=>setDel(r.id)}>{t.actions.delete}</button></td>}</tr>):<tr><td colSpan={cols.length+2}>{t.app.noData}</td></tr>}</tbody></table></div>
+ return <div><div className="row bar"><h2>{title}</h2><div className="row"><input className="search" placeholder={t.placeholders.search} value={q} onChange={e=>{setQ(e.target.value);setPg(0)}}/>{canEdit&&<button className="btn blue" onClick={()=>{setForm({...init});setErr({})}}>{addLabel}</button>}</div></div>
+ <div className="wrap"><table><thead><tr><th>{t.fields.number}</th>{cols.map((c,i)=><th key={c.label} className="sort" onClick={()=>setSort(sort&&sort.i===i?{i,d:-sort.d}:{i,d:1})}>{c.label}{sort&&sort.i===i?(sort.d>0?' ▲':' ▼'):''}</th>)}{canEdit&&<th>{t.fields.actions}</th>}</tr></thead>
+ <tbody>{view.length?view.map((r,i)=><tr key={r.id}><td>{p*size+i+1}</td>{cols.map(c=><td key={c.label}>{c.render(r)}</td>)}{canEdit&&<td><div className="acts"><button className="btn sm" onClick={()=>{setForm(prep(r));setErr({})}}>{t.actions.edit}</button><button className="btn sm red" onClick={()=>setDel(r.id)}>{t.actions.delete}</button></div></td>}</tr>):<tr><td className="empty" colSpan={cols.length+2}><b>{t.app.noData}</b></td></tr>}</tbody></table></div>
  <div className="row pg"><span>{t.table.rowsPerPage}</span><select value={size} onChange={e=>{setSize(+e.target.value);setPg(0)}}>{[10,25,50].map(n=><option key={n}>{n}</option>)}</select>
  <span>{shown.length?`${p*size+1}–${Math.min(shown.length,p*size+size)}`:'0'} {t.table.of} {shown.length}</span>
- <button className="btn" disabled={p===0} onClick={()=>setPg(p-1)}>{t.actions.previous}</button><button className="btn" disabled={p>=pages-1} onClick={()=>setPg(p+1)}>{t.actions.next}</button></div>
+ <button className="btn sm" disabled={p===0} onClick={()=>setPg(p-1)}>{t.actions.previous}</button><button className="btn sm" disabled={p>=pages-1} onClick={()=>setPg(p+1)}>{t.actions.next}</button></div>
  {form&&<Modal title={title} onClose={()=>setForm(null)}>{fields.map(f=><label key={f.key}>{f.label}
   {f.type==='select'?<Select value={form[f.key]} onChange={v=>setForm({...form,[f.key]:v,...Object.fromEntries((f.reset||[]).map(k=>[k,'']))})} options={typeof f.options==='function'?f.options(form):f.options}/>:<input value={form[f.key]??''} placeholder={f.ph} inputMode={f.type==='number'?'numeric':undefined} onChange={e=>setForm({...form,[f.key]:e.target.value})}/>}
   {err[f.key]&&<span className="err">{err[f.key]}</span>}</label>)}
-  <div className="row"><button className="btn" onClick={()=>setForm(null)}>{t.actions.cancel}</button><button className="btn blue" onClick={submit}>{t.actions.save}</button></div></Modal>}
+  <div className="row end"><button className="btn" onClick={()=>setForm(null)}>{t.actions.cancel}</button><button className="btn blue" onClick={submit}>{t.actions.save}</button></div></Modal>}
  {del&&<Confirm onNo={()=>setDel(null)} onYes={()=>{onDelete(del);setDel(null)}}/>}</div>}
