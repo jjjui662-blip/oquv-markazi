@@ -16,11 +16,16 @@ const seed=()=>({center:'O‘quv markazi',
  discounts:[{id:'d1',name:'Aka-uka chegirmasi',percent:10},{id:'d2',name:'A’lochi o‘quvchi',percent:20}],
  students:[{id:'o1',name:'Jasur Abdullayev',phone:'+998901112233',groupId:'g1',discountId:''},{id:'o2',name:'Madina Rahimova',phone:'+998944445566',groupId:'g1',discountId:'d1'},{id:'o3',name:'Sardor Tursunov',phone:'+998977778899',groupId:'g2',discountId:'d2'}],
  payments:[{id:'p1',studentId:'o1',month:ym(),amount:300000,date:iso()},{id:'p2',studentId:'o2',month:ym(),amount:100000,date:iso()}],attendance:{}})
-export function debtRows(db,month){return db.students.map(s=>{
+export const monthsFrom=(a,b=ym())=>{const r=[];let [y,m]=a.split('-').map(Number);const [ey,em]=b.split('-').map(Number);while(y<ey||(y===ey&&m<=em)){r.push(`${y}-${String(m).padStart(2,'0')}`);if(++m>12){m=1;y++}}return r}
+export const shiftMonth=n=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+n);return ym(d)}
+const calc=(db,s,month)=>{
  const g=db.groups.find(x=>x.id===s.groupId),sub=db.subjects.find(x=>x.id===g?.subjectId),dc=db.discounts.find(x=>x.id===s.discountId)
  const price=sub?.price||0,pct=dc?.percent||0,due=Math.round(price*(1-pct/100))
  const paid=db.payments.filter(p=>p.studentId===s.id&&p.month===month).reduce((a,p)=>a+p.amount,0)
- return {s,g,pct,due,paid,disc:price-due,debt:Math.max(0,due-paid),status:due>0&&paid>=due?'paid':paid>0?'partial':'unpaid'}})}
+ return {s,g,pct,due,paid,disc:price-due,debt:Math.max(0,due-paid),status:due>0&&paid>=due?'paid':paid>0?'partial':'unpaid'}}
+export const debtRows=(db,month)=>db.students.map(s=>calc(db,s,month))
+// O‘quvchining qo‘shilgan oyidan hozirgi oygacha bo‘lgan barcha qarzlari
+export function totalDebts(db,s){const list=monthsFrom(s.joined||ym()).map(m=>({m,...calc(db,s,m)})).filter(x=>x.debt>0);return {list,total:list.reduce((a,x)=>a+x.debt,0)}}
 const Ctx=createContext()
 export const useDB=()=>useContext(Ctx)
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch{return f}}
